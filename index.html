@@ -199,7 +199,7 @@
 #ga-top100-feature .ga-top100-disclaimer{margin:22px 0 0;color:#86869a;font:400 12px/1.6 Arial,sans-serif;}
 @media(max-width:700px){#ga-top100-feature .ga-top100-inner{grid-template-columns:1fr;}#ga-top100-feature .ga-top100-card{padding:22px 18px;}#ga-top100-feature .ga-top100-marks b{font-size:17px;}}
 
-    /* GA Affiliated edge-to-edge VIDEO intro, replacing the old portrait image / bar. */
+    /* Keep the full portrait film visible with an edge-to-edge backdrop. */
     html.show-intro {overflow:hidden;overscroll-behavior:none;}
     html.show-intro body {overflow:hidden;}
     .intro {
@@ -216,9 +216,18 @@
     }
     html.show-intro .intro {display:block;opacity:1;visibility:visible;pointer-events:auto;}
     html.show-intro body.intro-done .intro {display:block;opacity:0;visibility:visible;pointer-events:none;}
+    #intro::before {
+      content:"";
+      position:absolute;
+      inset:0;
+      background:linear-gradient(#0505058c,#050505b8),
+        url("assets/ga-affiliated-loader-poster.jpg") center / cover no-repeat;
+      filter:blur(24px);
+      transform:scale(1.08);
+    }
     .intro-video, .intro-poster {
       display:block; position:absolute; inset:0; width:100%; height:100%;
-      object-fit:cover; object-position:50% 50%; border:0; background:#050505;
+      object-fit:contain; object-position:center; border:0; background:transparent;
     }
     .intro-video {z-index:2;}
     .intro-poster {z-index:1;}
@@ -234,21 +243,22 @@
       -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
       opacity:0;transition:opacity .3s ease;
     }
-    .intro-skip:focus-visible {outline:3px solid #79e3ff;outline-offset:3px;}
-    .intro-skip.is-visible {opacity:1;}
-    @media (orientation:landscape) {
-      .intro-video,.intro-poster {object-position:50% 27%;}
+    .intro-skip:focus-visible {outline:3px solid #79e3ff;outline-offset:3px;opacity:1;}
+    .intro-sound {
+      left:max(16px,env(safe-area-inset-left));right:auto;opacity:1;
     }
+    .intro-skip.is-visible {opacity:1;}
     @media (prefers-reduced-motion:reduce) {.intro{transition:none !important;}}
 
 </style>
 </head>
 <body>
-  <div class="intro" id="intro" role="status" aria-label="GA Affiliated video loading screen">
+  <div class="intro" id="intro" role="region" aria-label="GA Affiliated video intro">
     <img class="intro-poster" src="assets/ga-affiliated-loader-poster.jpg" alt="" aria-hidden="true" fetchpriority="high" decoding="async">
     <video class="intro-video" id="ga-intro-video" autoplay muted playsinline webkit-playsinline preload="auto" poster="assets/ga-affiliated-loader-poster.jpg" disablepictureinpicture aria-hidden="true">
-      <source src="assets/ga-affiliated-loader.mp4" type="video/mp4">
+      <source src="assets/ga-affiliated-loader-narrated.mp4" type="video/mp4">
     </video>
+    <button class="intro-skip intro-sound" id="ga-intro-sound" type="button">Play with sound</button>
     <button class="intro-skip" id="ga-intro-skip" type="button">SKIP INTRO ↗</button>
   </div>
   <header class="site-header">
@@ -431,6 +441,7 @@
       var intro = document.getElementById('intro');
       var video = document.getElementById('ga-intro-video');
       var skip = document.getElementById('ga-intro-skip');
+      var sound = document.getElementById('ga-intro-sound');
       if (!intro || !video) return;
       if (!document.documentElement.classList.contains('show-intro')) {
         intro.remove();
@@ -438,6 +449,7 @@
       }
       var closing = false;
       var fallbackTimeout;
+      var audioRequested = false;
       var skipTimer = window.setTimeout(function () {
         if (skip && !closing) skip.classList.add('is-visible');
       }, 750);
@@ -454,6 +466,7 @@
         document.body.classList.add('intro-done');
         intro.setAttribute('aria-hidden','true');
         if (skip) skip.disabled = true;
+        sound.disabled = true;
         video.pause();
         window.setTimeout(function () {
           document.documentElement.classList.remove('show-intro');
@@ -465,6 +478,25 @@
         mediaErrorTimer = window.setTimeout(finish,900);
       },{once:true});
       if (skip) skip.addEventListener('click',finish,{once:true});
+      sound.addEventListener('click',function () {
+        if (!video.muted) {
+          video.muted = true;
+          sound.textContent = 'Play with sound';
+          return;
+        }
+        audioRequested = true;
+        window.clearTimeout(fallbackTimeout);
+        window.clearTimeout(safetyTimer);
+        safetyTimer = window.setTimeout(finish,16000);
+        video.currentTime = 0;
+        video.muted = false;
+        sound.textContent = 'Mute intro';
+        video.play().catch(function () {
+          if (closing) return;
+          video.muted = true;
+          sound.textContent = 'Try sound again';
+        });
+      });
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         finish();return;
       }
@@ -473,7 +505,7 @@
       if (playAttempt && typeof playAttempt.catch === 'function') {
         playAttempt.catch(function () {
           // Embedded browsers that prohibit autoplay can still display the poster.
-          fallbackTimeout = window.setTimeout(finish,1800);
+          if (!audioRequested && !closing) fallbackTimeout = window.setTimeout(finish,1800);
         });
       }
     }());
